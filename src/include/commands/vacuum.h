@@ -438,6 +438,9 @@ extern HeapTuple build_statistic_tuple(Oid relid, int attnum, bool inh,
 									   VacAttrStats *stats,
 									   TupleDesc tupdesc,
 									   HeapTuple oldtup);
+extern int acquire_sample_rows(Relation onerel, int elevel,
+							   HeapTuple *rows, int targrows,
+							   double *totalrows, double *totaldeadrows);
 extern bool std_typanalyze(VacAttrStats *stats);
 
 /* in utils/misc/sampling.c --- duplicate of declarations in utils/sampling.h */

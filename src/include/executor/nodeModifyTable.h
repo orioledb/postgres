@@ -27,6 +27,10 @@ extern ModifyTableState *ExecInitModifyTable(ModifyTable *node, EState *estate, 
 extern void ExecEndModifyTable(ModifyTableState *node);
 extern void ExecReScanModifyTable(ModifyTableState *node);
 
+extern bool ExecOnConflictLockRow(EState *estate, TupleTableSlot *existing,
+								  Datum conflictTid, Relation relation,
+								  LockTupleMode lockmode, bool isUpdate);
+
 extern void ExecInitMergeTupleSlots(ModifyTableState *mtstate,
 									ResultRelInfo *resultRelInfo);
 
