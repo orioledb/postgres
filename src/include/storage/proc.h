@@ -377,6 +377,9 @@ typedef struct PGPROC
 	XLogRecPtr	clogGroupMemberLsn; /* WAL location of commit record for clog
 									 * group member */
 
+	/* CSN of the last committed transaction */
+	CommitSeqNo lastCommittedCSN;
+
 	/************************************************************************
 	 * Status reporting
 	 ************************************************************************/
