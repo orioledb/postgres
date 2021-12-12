@@ -727,7 +727,7 @@ typedef double float8;
 
 /*
  * Oid, Oid8, RegProcedure, TransactionId, SubTransactionId, MultiXactId,
- * CommandId
+ * CommandId, CommitSeqNo
  */
 
 /* typedef Oid is in postgres_ext.h */
@@ -763,6 +763,8 @@ typedef uint64 Oid8;
 
 #define InvalidOid8		((Oid8) 0)
 #define OID8_MAX	UINT64_MAX
+typedef uint64 CommitSeqNo;
+
 
 /* ----------------
  *		Variable-length datatypes all share the 'varlena' header.
