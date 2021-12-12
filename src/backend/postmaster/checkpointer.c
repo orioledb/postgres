@@ -61,6 +61,7 @@
 #include "storage/proc.h"
 #include "storage/procsignal.h"
 #include "storage/shmem.h"
+#include "storage/sinvaladt.h"
 #include "storage/smgr.h"
 #include "storage/spin.h"
 #include "storage/subsystems.h"
@@ -68,6 +69,14 @@
 #include "utils/guc.h"
 #include "utils/memutils.h"
 #include "utils/resowner.h"
+#include "utils/syscache.h"
+
+/*
+ * Included for InitializeTimeouts and RegisterTimeout functions that
+ * needed for correct working of OrioleDB checkpoint.
+ * See comment for InitializeTimeouts call in CheckpointerMain for details.
+ */
+#include "utils/timeout.h"
 #include "utils/wait_event.h"
 
 
@@ -234,6 +243,20 @@ CheckpointerMain(const void *startup_data, size_t startup_data_len)
 	 * Reset some signals that are accepted by postmaster but not here
 	 */
 	pqsignal(SIGCHLD, PG_SIG_DFL);
+
+	/*
+	 * To use OrioleDB checkpoint, we must initialize the data for the primary
+	 * lock mechanism (lock.h) to work correctly. Because locks of this type are
+	 * needed by the OrioleDB module for debug events and relation locks, but
+	 * they are not used by the postgres checkpointer and are not initialized
+	 * for it.
+	 */
+	InitializeTimeouts(); /* establishes SIGALRM handler */
+	InitDeadLockChecking();
+	RegisterTimeout(DEADLOCK_TIMEOUT, CheckDeadLockAlert);
+	RelationCacheInitialize();
+	InitCatalogCache();
+	SharedInvalBackendInit(false);
 
 
 	/*
