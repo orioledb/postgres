@@ -43,6 +43,7 @@ typedef void (*SyscacheCallbackFunction) (Datum arg, SysCacheIdentifier cacheid,
 										  uint32 hashvalue);
 typedef void (*RelcacheCallbackFunction) (Datum arg, Oid relid);
 typedef void (*RelSyncCallbackFunction) (Datum arg, Oid relid);
+typedef void (*UsercacheCallbackFunction) (Datum arg, Oid arg1, Oid arg2, Oid arg3);
 
 
 extern void AcceptInvalidationMessages(void);
@@ -92,6 +93,8 @@ extern void CacheRegisterRelcacheCallback(RelcacheCallbackFunction func,
 
 extern void CacheRegisterRelSyncCallback(RelSyncCallbackFunction func,
 										 Datum arg);
+extern void CacheRegisterUsercacheCallback(UsercacheCallbackFunction func,
+										   Datum arg);
 
 extern void CallSyscacheCallbacks(SysCacheIdentifier cacheid, uint32 hashvalue);
 
