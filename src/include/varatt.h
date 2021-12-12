@@ -38,6 +38,25 @@ typedef struct varatt_external
 	Oid			va_toastrelid;	/* RelID of TOAST table containing it */
 } varatt_external;
 
+typedef struct OToastExternal
+{
+	uint16		data_size; /* length of OToastExternal data */
+	int16		attnum;
+	int32		raw_size; /* original data size */
+	int32		toasted_size; /* compressed original data size */
+	/* for fetching data from TOAST tree */
+	CommitSeqNo	csn;
+	/* for finding TOAST tree */
+	Oid			datoid;
+	Oid			relid;
+	Oid			relnode;
+	/* for storing primary index tuple */
+	uint8		formatFlags; /* primary index tuple flags */
+	char		data[FLEXIBLE_ARRAY_MEMBER]; /* data (primary index tuple) */
+} OToastExternal;
+
+#define ORIOLEDB_EXT_FORMAT_FLAGS_BITS 6
+
 /*
  * These macros define the "saved size" portion of va_extinfo.  This value has
  * been chosen to avoid integer wraparound; see detoast_external_attr().  The
@@ -87,7 +106,8 @@ typedef enum vartag_external
 	VARTAG_INDIRECT = 1,
 	VARTAG_EXPANDED_RO = 2,
 	VARTAG_EXPANDED_RW = 3,
-	VARTAG_ONDISK = 18
+	VARTAG_ONDISK = 18,
+	VARTAG_ORIOLEDB = 34
 } vartag_external;
 
 /* Is a TOAST pointer either type of expanded-object pointer? */
@@ -97,6 +117,8 @@ VARTAG_IS_EXPANDED(vartag_external tag)
 {
 	return ((tag & ~1) == VARTAG_EXPANDED_RO);
 }
+
+#define O_TOAST_EXTERNAL_SZ offsetof(OToastExternal, data)
 
 /* Size of the data part of a "TOAST pointer" datum */
 static inline Size
@@ -108,6 +130,8 @@ VARTAG_SIZE(vartag_external tag)
 		return sizeof(varatt_expanded);
 	else if (tag == VARTAG_ONDISK)
 		return sizeof(varatt_external);
+	else if (tag == VARTAG_ORIOLEDB)
+		return O_TOAST_EXTERNAL_SZ;
 	else
 	{
 		Assert(false);
@@ -333,7 +357,18 @@ VARTAG_EXTERNAL(const void *PTR)
 static inline Size
 VARSIZE_EXTERNAL(const void *PTR)
 {
-	return VARHDRSZ_EXTERNAL + VARTAG_SIZE(VARTAG_EXTERNAL(PTR));
+	Size		size = VARHDRSZ_EXTERNAL + VARTAG_SIZE(VARTAG_EXTERNAL(PTR));
+
+	if (VARTAG_EXTERNAL(PTR) == VARTAG_ORIOLEDB)
+	{
+		uint16		data_size;
+
+		/* the TOAST pointer may be unaligned */
+		memcpy(&data_size, VARDATA_1B_E(PTR), sizeof(uint16));
+		size += data_size;
+	}
+
+	return size;
 }
 
 /* Start of data area of a "TOAST pointer" datum */
@@ -362,6 +397,13 @@ static inline bool
 VARATT_IS_EXTERNAL_ONDISK(const void *PTR)
 {
 	return VARATT_IS_EXTERNAL(PTR) && VARTAG_EXTERNAL(PTR) == VARTAG_ONDISK;
+}
+
+/* Is varlena datum an OrioleDB TOAST pointer? */
+static inline bool
+VARATT_IS_EXTERNAL_ORIOLEDB(const void *PTR)
+{
+	return VARATT_IS_EXTERNAL(PTR) && VARTAG_EXTERNAL(PTR) == VARTAG_ORIOLEDB;
 }
 
 /* Is varlena datum an indirect pointer? */

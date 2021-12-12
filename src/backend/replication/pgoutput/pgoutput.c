@@ -1401,8 +1401,10 @@ pgoutput_row_filter(Relation relation, TupleTableSlot *old_slot,
 		 * VARTAG_INDIRECT. See ReorderBufferToastReplace.
 		 */
 		if (att->attlen == -1 &&
-			VARATT_IS_EXTERNAL_ONDISK(DatumGetPointer(new_slot->tts_values[i])) &&
-			!VARATT_IS_EXTERNAL_ONDISK(DatumGetPointer(old_slot->tts_values[i])))
+			(VARATT_IS_EXTERNAL_ONDISK(DatumGetPointer(new_slot->tts_values[i])) ||
+			 VARATT_IS_EXTERNAL_ORIOLEDB(DatumGetPointer(new_slot->tts_values[i]))) &&
+			!(VARATT_IS_EXTERNAL_ONDISK(DatumGetPointer(old_slot->tts_values[i])) ||
+			  VARATT_IS_EXTERNAL_ORIOLEDB(DatumGetPointer(old_slot->tts_values[i]))))
 		{
 			if (!tmp_new_slot)
 			{

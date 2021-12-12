@@ -27,7 +27,6 @@ static varlena *toast_fetch_datum(varlena *attr);
 static varlena *toast_fetch_datum_slice(varlena *attr,
 										int32 sliceoffset,
 										int32 slicelength);
-static varlena *toast_decompress_datum(varlena *attr);
 static varlena *toast_decompress_datum_slice(varlena *attr, int32 slicelength);
 
 /* ----------
@@ -55,7 +54,7 @@ detoast_external_attr(varlena *attr)
 	StaticAssertExpr(VARLENA_EXTSIZE_MASK <= MaxAllocSize,
 					 "VARLENA_EXTSIZE_MASK is too big");
 
-	if (VARATT_IS_EXTERNAL_ONDISK(attr))
+	if (VARATT_IS_EXTERNAL_ONDISK(attr) || VARATT_IS_EXTERNAL_ORIOLEDB(attr))
 	{
 		/*
 		 * This is an external stored plain value
@@ -124,7 +123,7 @@ detoast_external_attr(varlena *attr)
 varlena *
 detoast_attr(varlena *attr)
 {
-	if (VARATT_IS_EXTERNAL_ONDISK(attr))
+	if (VARATT_IS_EXTERNAL_ONDISK(attr) || VARATT_IS_EXTERNAL_ORIOLEDB(attr))
 	{
 		/*
 		 * This is an externally stored datum --- fetch it back from there
@@ -341,6 +340,20 @@ detoast_attr_slice(varlena *attr,
 	return result;
 }
 
+static ToastFunc o_detoast_func = NULL;
+
+void
+register_o_detoast_func(ToastFunc func)
+{
+	o_detoast_func = func;
+}
+
+void
+deregister_o_detoast_func(void)
+{
+	o_detoast_func = NULL;
+}
+
 /* ----------
  * toast_fetch_datum -
  *
@@ -355,6 +368,17 @@ toast_fetch_datum(varlena *attr)
 	varlena    *result;
 	varatt_external toast_pointer;
 	int32		attrsize;
+
+	if (VARATT_IS_EXTERNAL_ORIOLEDB(attr))
+	{
+		if (o_detoast_func != NULL)
+		{
+			result = o_detoast_func(attr);
+			if (result == NULL)
+				elog(ERROR, "unexpected NULL detoast result");
+			return result;
+		}
+	}
 
 	if (!VARATT_IS_EXTERNAL_ONDISK(attr))
 		elog(ERROR, "toast_fetch_datum shouldn't be called for non-ondisk datums");
@@ -476,7 +500,7 @@ toast_fetch_datum_slice(varlena *attr, int32 sliceoffset,
  *
  * Decompress a compressed version of a varlena datum
  */
-static varlena *
+varlena *
 toast_decompress_datum(varlena *attr)
 {
 	ToastCompressionId cmid;
@@ -556,7 +580,12 @@ toast_raw_datum_size(Datum value)
 	varlena    *attr = (varlena *) DatumGetPointer(value);
 	Size		result;
 
-	if (VARATT_IS_EXTERNAL_ONDISK(attr))
+	if (VARATT_IS_EXTERNAL_ORIOLEDB(attr))
+	{
+		OToastExternal *toasted = (OToastExternal*) VARDATA_EXTERNAL(attr);
+		result = toasted->raw_size + VARHDRSZ;
+	}
+	else if (VARATT_IS_EXTERNAL_ONDISK(attr))
 	{
 		/* va_rawsize is the size of the original datum -- including header */
 		varatt_external toast_pointer;
