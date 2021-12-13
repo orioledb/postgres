@@ -101,6 +101,7 @@ static void process_startup_options(Port *port, bool am_superuser);
 static void process_settings(Oid databaseid, Oid roleid);
 static void EmitConnectionWarnings(void);
 
+base_init_startup_hook_type base_init_startup_hook = NULL;
 
 /*** InitPostgres support ***/
 
@@ -634,6 +635,9 @@ BaseInit(void)
 	 * files.
 	 */
 	InitFileAccess();
+
+	if (base_init_startup_hook)
+		base_init_startup_hook();
 
 	/*
 	 * Initialize statistics reporting. This needs to happen early to ensure
