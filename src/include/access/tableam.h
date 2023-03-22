@@ -298,6 +298,15 @@ typedef struct TM_IndexDeleteOp
 /* Follow update chain and lock latest version of tuple */
 #define TUPLE_LOCK_FLAG_FIND_LAST_VERSION		(1 << 1)
 
+/*
+ * "options" flag bits common for table_tuple_update and table_tuple_delete.
+ * These share the bitmask with the TABLE_DELETE_* and TABLE_UPDATE_* flags
+ * above, so the values must not collide.
+ */
+#define TABLE_MODIFY_WAIT						(1 << 8)
+#define TABLE_MODIFY_FETCH_OLD_TUPLE			(1 << 9)
+#define TABLE_MODIFY_LOCK_UPDATED				(1 << 10)
+
 
 /* Typedef for callback function for table_index_build_scan */
 typedef void (*IndexBuildCallback) (Relation index,
@@ -572,8 +581,8 @@ typedef struct TableAmRoutine
 								 uint32 options,
 								 Snapshot snapshot,
 								 Snapshot crosscheck,
-								 bool wait,
-								 TM_FailureData *tmfd);
+								 TM_FailureData *tmfd,
+								 TupleTableSlot *oldSlot);
 
 	/* see table_tuple_update() for reference about parameters */
 	TM_Result	(*tuple_update) (Relation rel,
@@ -583,10 +592,10 @@ typedef struct TableAmRoutine
 								 uint32 options,
 								 Snapshot snapshot,
 								 Snapshot crosscheck,
-								 bool wait,
 								 TM_FailureData *tmfd,
 								 LockTupleMode *lockmode,
-								 TU_UpdateIndexes *update_indexes);
+								 TU_UpdateIndexes *update_indexes,
+								 TupleTableSlot *oldSlot);
 
 	/* see table_tuple_lock() for reference about parameters */
 	TM_Result	(*tuple_lock) (Relation rel,
@@ -1518,7 +1527,7 @@ table_multi_insert(Relation rel, TupleTableSlot **slots, int nslots,
 }
 
 /*
- * Delete a tuple.
+ * Delete a tuple (and optionally lock the last tuple version).
  *
  * NB: do not call this directly unless prepared to deal with
  * concurrent-update conditions.  Use simple_table_tuple_delete instead.
@@ -1535,15 +1544,23 @@ table_multi_insert(Relation rel, TupleTableSlot **slots, int nslots,
  *		decoding information for the tuple.  This should solely be used
  *		during table rewrites where RelationIsLogicallyLogged(rel) is not
  *		yet accurate for the new relation.
+ *		TABLE_MODIFY_WAIT: wait for any conflicting update to commit/abort.
+ *		TABLE_MODIFY_FETCH_OLD_TUPLE: the existing tuple is fetched into
+ *		oldSlot when the delete is successful.
+ *		TABLE_MODIFY_LOCK_UPDATED: if the tuple is concurrently updated, then
+ *		the last tuple version is locked and fetched into oldSlot.
  *	crosscheck - if not InvalidSnapshot, also check tuple against this
- *	wait - true if should wait for any conflicting update to commit/abort
  *
  * Output parameters:
  *	tmfd - filled in failure cases (see below)
+ *	oldSlot - slot to save the deleted or locked tuple. Can be NULL if none of
+ *		TABLE_MODIFY_FETCH_OLD_TUPLE or TABLE_MODIFY_LOCK_UPDATED options
+ *		is specified.
  *
  * Normal, successful return value is TM_Ok, which means we did actually
  * delete it.  Failure return codes are TM_SelfModified, TM_Updated, and
- * TM_BeingModified (the last only possible if wait == false).
+ * TM_BeingModified (the last only possible without
+ * TABLE_MODIFY_WAIT).
  *
  * In the failure cases, the routine fills *tmfd with the tuple's t_ctid,
  * t_xmax, and, if possible, t_cmax.  See comments for struct
@@ -1552,15 +1569,15 @@ table_multi_insert(Relation rel, TupleTableSlot **slots, int nslots,
 static inline TM_Result
 table_tuple_delete(Relation rel, ItemPointer tid, CommandId cid,
 				   uint32 options, Snapshot snapshot, Snapshot crosscheck,
-				   bool wait, TM_FailureData *tmfd)
+				   TM_FailureData *tmfd, TupleTableSlot *oldSlot)
 {
 	return rel->rd_tableam->tuple_delete(rel, tid, cid, options,
 										 snapshot, crosscheck,
-										 wait, tmfd);
+										 tmfd, oldSlot);
 }
 
 /*
- * Update a tuple.
+ * Update a tuple (and optionally lock the last tuple version).
  *
  * NB: do not call this directly unless you are prepared to deal with
  * concurrent-update conditions.  Use simple_table_tuple_update instead.
@@ -1575,6 +1592,11 @@ table_tuple_delete(Relation rel, ItemPointer tid, CommandId cid,
  *		decoding information for the tuple.  This should solely be used
  *		during table rewrites where RelationIsLogicallyLogged(rel) is not
  *		yet accurate for the new relation.
+ *		TABLE_MODIFY_WAIT: wait for any conflicting update to commit/abort.
+ *		TABLE_MODIFY_FETCH_OLD_TUPLE: the existing tuple is fetched into
+ *		oldSlot when the update is successful.
+ *		TABLE_MODIFY_LOCK_UPDATED: if the tuple is concurrently updated, then
+ *		the last tuple version is locked and fetched into oldSlot.
  *	crosscheck - if not InvalidSnapshot, also check old tuple against this
  *
  * Output parameters:
@@ -1583,10 +1605,14 @@ table_tuple_delete(Relation rel, ItemPointer tid, CommandId cid,
  *	lockmode - filled with lock mode acquired on tuple
  *	update_indexes - in success cases this is set if new index entries
  *		are required for this tuple; see TU_UpdateIndexes
+ *	oldSlot - slot to save the deleted or locked tuple. Can be NULL if none of
+ *		TABLE_MODIFY_FETCH_OLD_TUPLE or TABLE_MODIFY_LOCK_UPDATED options
+ *		is specified.
  *
  * Normal, successful return value is TM_Ok, which means we did actually
  * update it.  Failure return codes are TM_SelfModified, TM_Updated, and
- * TM_BeingModified (the last only possible if wait == false).
+ * TM_BeingModified (the last only possible without
+ * TABLE_MODIFY_WAIT).
  *
  * On success, the slot's tts_tid and tts_tableOid are updated to match the new
  * stored tuple; in particular, slot->tts_tid is set to the TID where the
@@ -1602,13 +1628,15 @@ static inline TM_Result
 table_tuple_update(Relation rel, ItemPointer otid, TupleTableSlot *slot,
 				   CommandId cid, uint32 options,
 				   Snapshot snapshot, Snapshot crosscheck,
-				   bool wait, TM_FailureData *tmfd, LockTupleMode *lockmode,
-				   TU_UpdateIndexes *update_indexes)
+				   TM_FailureData *tmfd, LockTupleMode *lockmode,
+				   TU_UpdateIndexes *update_indexes,
+				   TupleTableSlot *oldSlot)
 {
 	return rel->rd_tableam->tuple_update(rel, otid, slot,
 										 cid, options, snapshot, crosscheck,
-										 wait, tmfd,
-										 lockmode, update_indexes);
+										 tmfd,
+										 lockmode, update_indexes,
+										 oldSlot);
 }
 
 /*
@@ -2096,10 +2124,12 @@ table_scan_sample_next_tuple(TableScanDesc scan,
 
 extern void simple_table_tuple_insert(Relation rel, TupleTableSlot *slot);
 extern void simple_table_tuple_delete(Relation rel, ItemPointer tid,
-									  Snapshot snapshot);
+									  Snapshot snapshot,
+									  TupleTableSlot *oldSlot);
 extern void simple_table_tuple_update(Relation rel, ItemPointer otid,
 									  TupleTableSlot *slot, Snapshot snapshot,
-									  TU_UpdateIndexes *update_indexes);
+									  TU_UpdateIndexes *update_indexes,
+									  TupleTableSlot *oldSlot);
 
 
 /* ----------------------------------------------------------------------------

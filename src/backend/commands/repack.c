@@ -2881,13 +2881,13 @@ apply_concurrent_update(Relation rel, TupleTableSlot *spilled_tuple,
 	/*
 	 * Carry out the update, skipping logical decoding for it.
 	 */
-	res = table_tuple_update(rel, &(ondisk_tuple->tts_tid), spilled_tuple,
+	res = table_tuple_update(rel, PointerGetDatum(&ondisk_tuple->tts_tid),
+							 spilled_tuple,
 							 GetCurrentCommandId(true),
 							 TABLE_UPDATE_NO_LOGICAL,
 							 InvalidSnapshot,
 							 InvalidSnapshot,
-							 false,
-							 &tmfd, &lockmode, &update_indexes);
+							 &tmfd, &lockmode, &update_indexes, NULL);
 	if (res != TM_Ok)
 		ereport(ERROR,
 				errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
@@ -2919,12 +2919,11 @@ apply_concurrent_delete(Relation rel, TupleTableSlot *slot)
 	/*
 	 * Delete tuple from the new heap, skipping logical decoding for it.
 	 */
-	res = table_tuple_delete(rel, &(slot->tts_tid),
+	res = table_tuple_delete(rel, PointerGetDatum(&slot->tts_tid),
 							 GetCurrentCommandId(true),
 							 TABLE_DELETE_NO_LOGICAL,
 							 InvalidSnapshot, InvalidSnapshot,
-							 false,
-							 &tmfd);
+							 &tmfd, NULL);
 
 	if (res != TM_Ok)
 		ereport(ERROR,
