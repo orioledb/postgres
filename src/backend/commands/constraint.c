@@ -110,7 +110,7 @@ unique_key_recheck(PG_FUNCTION_ARGS)
 															SO_NONE);
 		bool		call_again = false;
 
-		if (!table_index_fetch_tuple(scan, &tmptid, SnapshotSelf, slot,
+		if (!table_index_fetch_tuple(scan, PointerGetDatum(&tmptid), SnapshotSelf, slot,
 									 &call_again, NULL))
 		{
 			/*

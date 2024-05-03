@@ -230,7 +230,7 @@ heap_hot_search_buffer(ItemPointer tid, Relation relation, Buffer buffer,
 
 bool
 heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
-						 ItemPointer tid,
+						 Datum tupleid,
 						 Snapshot snapshot,
 						 TupleTableSlot *slot,
 						 bool *heap_continue, bool *all_dead)
@@ -238,6 +238,7 @@ heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
 	IndexFetchHeapData *hscan = (IndexFetchHeapData *) scan;
 	BufferHeapTupleTableSlot *bslot = (BufferHeapTupleTableSlot *) slot;
 	bool		got_heap_tuple;
+	ItemPointer tid = DatumGetItemPointer(tupleid);
 
 	Assert(TTS_IS_BUFFERTUPLE(slot));
 
