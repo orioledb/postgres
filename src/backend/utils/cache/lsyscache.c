@@ -231,7 +231,7 @@ get_opmethod_canorder(Oid amoid)
 		case BRIN_AM_OID:
 			return false;
 		default:
-			return GetIndexAmRoutineByAmId(amoid, false)->amcanorder;
+			return GetIndexAmRoutineByAmId(InvalidOid, amoid, false)->amcanorder;
 	}
 }
 
@@ -783,7 +783,9 @@ get_op_index_interpretation(Oid opno)
 			{
 				HeapTuple	op_tuple = &catlist->members[i]->tuple;
 				Form_pg_amop op_form = (Form_pg_amop) GETSTRUCT(op_tuple);
-				const IndexAmRoutine *amroutine = GetIndexAmRoutineByAmId(op_form->amopmethod, false);
+				const IndexAmRoutine *amroutine = GetIndexAmRoutineByAmId(InvalidOid,
+																		  op_form->amopmethod,
+																		  false);
 				CompareType cmptype;
 
 				/* must be ordering index */
@@ -862,7 +864,7 @@ equality_ops_are_compatible(Oid opno1, Oid opno2)
 		 * check it first
 		 */
 		if (op_in_opfamily(opno2, op_form->amopfamily) &&
-			GetIndexAmRoutineByAmId(op_form->amopmethod, false)->amconsistentequality)
+			GetIndexAmRoutineByAmId(InvalidOid, op_form->amopmethod, false)->amconsistentequality)
 		{
 			result = true;
 			break;
@@ -914,7 +916,7 @@ comparison_ops_are_compatible(Oid opno1, Oid opno2)
 		 * check it first
 		 */
 		if (op_in_opfamily(opno2, op_form->amopfamily) &&
-			GetIndexAmRoutineByAmId(op_form->amopmethod, false)->amconsistentordering)
+			GetIndexAmRoutineByAmId(InvalidOid, op_form->amopmethod, false)->amconsistentordering)
 		{
 			result = true;
 			break;
