@@ -1487,7 +1487,7 @@ InitIndexAmRoutine(Relation relation)
 	 * the amhandler in the relation's rd_indexcxt.
 	 */
 	oldctx = MemoryContextSwitchTo(relation->rd_indexcxt);
-	relation->rd_indam = GetIndexAmRoutine(relation->rd_id, relation->rd_amhandler);
+	relation->rd_indam = GetIndexAmRoutineExtended(relation->rd_id, relation->rd_amhandler);
 	MemoryContextSwitchTo(oldctx);
 }
 

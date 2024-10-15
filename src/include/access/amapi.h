@@ -351,7 +351,8 @@ typedef struct IndexAmRoutine
 
 /* Functions in access/index/amapi.c */
 extern const IndexAmRoutine *GetIndexAmRoutineWithTableAM(Oid tamoid, Oid amhandler);
-extern const IndexAmRoutine *GetIndexAmRoutine(Oid indoid, Oid amhandler);
+extern const IndexAmRoutine *GetIndexAmRoutine(Oid amhandler);
+extern const IndexAmRoutine *GetIndexAmRoutineExtended(Oid indoid, Oid amhandler);
 extern const IndexAmRoutine *GetIndexAmRoutineByAmId(Oid indoid, Oid amoid, bool noerror);
 extern CompareType IndexAmTranslateStrategy(StrategyNumber strategy, Oid amoid, Oid opfamily, bool missing_ok);
 extern StrategyNumber IndexAmTranslateCompareType(CompareType cmptype, Oid amoid, Oid opfamily, bool missing_ok);
