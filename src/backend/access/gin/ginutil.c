@@ -68,7 +68,8 @@ ginhandler(PG_FUNCTION_ARGS)
 
 		.ambuild = ginbuild,
 		.ambuildempty = ginbuildempty,
-		.aminsert = gininsert,
+		.aminsert = NULL,
+		.aminsertextended = gininsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = ginbulkdelete,
 		.amvacuumcleanup = ginvacuumcleanup,

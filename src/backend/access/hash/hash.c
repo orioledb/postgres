@@ -99,7 +99,8 @@ hashhandler(PG_FUNCTION_ARGS)
 
 		.ambuild = hashbuild,
 		.ambuildempty = hashbuildempty,
-		.aminsert = hashinsert,
+		.aminsert = NULL,
+		.aminsertextended = hashinsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = hashbulkdelete,
 		.amvacuumcleanup = hashvacuumcleanup,

@@ -153,7 +153,8 @@ bthandler(PG_FUNCTION_ARGS)
 
 		.ambuild = btbuild,
 		.ambuildempty = btbuildempty,
-		.aminsert = btinsert,
+		.aminsert = NULL,
+		.aminsertextended = btinsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = btbulkdelete,
 		.amvacuumcleanup = btvacuumcleanup,

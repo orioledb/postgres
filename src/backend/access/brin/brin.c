@@ -283,7 +283,8 @@ brinhandler(PG_FUNCTION_ARGS)
 
 		.ambuild = brinbuild,
 		.ambuildempty = brinbuildempty,
-		.aminsert = brininsert,
+		.aminsert = NULL,
+		.aminsertextended = brininsert,
 		.aminsertcleanup = brininsertcleanup,
 		.ambulkdelete = brinbulkdelete,
 		.amvacuumcleanup = brinvacuumcleanup,

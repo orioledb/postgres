@@ -88,7 +88,8 @@ gisthandler(PG_FUNCTION_ARGS)
 
 		.ambuild = gistbuild,
 		.ambuildempty = gistbuildempty,
-		.aminsert = gistinsert,
+		.aminsert = NULL,
+		.aminsertextended = gistinsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = gistbulkdelete,
 		.amvacuumcleanup = gistvacuumcleanup,

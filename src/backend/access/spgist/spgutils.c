@@ -73,7 +73,8 @@ spghandler(PG_FUNCTION_ARGS)
 
 		.ambuild = spgbuild,
 		.ambuildempty = spgbuildempty,
-		.aminsert = spginsert,
+		.aminsert = NULL,
+		.aminsertextended = spginsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = spgbulkdelete,
 		.amvacuumcleanup = spgvacuumcleanup,

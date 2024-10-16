@@ -321,7 +321,8 @@ dihandler(PG_FUNCTION_ARGS)
 
 		.ambuild = dibuild,
 		.ambuildempty = dibuildempty,
-		.aminsert = diinsert,
+		.aminsert = NULL,
+		.aminsertextended = diinsert,
 		.ambulkdelete = dibulkdelete,
 		.amvacuumcleanup = divacuumcleanup,
 		.amcanreturn = NULL,

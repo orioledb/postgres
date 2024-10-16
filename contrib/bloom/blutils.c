@@ -131,7 +131,8 @@ blhandler(PG_FUNCTION_ARGS)
 
 		.ambuild = blbuild,
 		.ambuildempty = blbuildempty,
-		.aminsert = blinsert,
+		.aminsert = NULL,
+		.aminsertextended = blinsert,
 		.aminsertcleanup = NULL,
 		.ambulkdelete = blbulkdelete,
 		.amvacuumcleanup = blvacuumcleanup,

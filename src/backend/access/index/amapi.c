@@ -47,7 +47,7 @@ GetIndexAmRoutineWithTableAM(Oid tamoid, Oid amhandler)
 	/* Assert that all required callbacks are present. */
 	Assert(routine->ambuild != NULL);
 	Assert(routine->ambuildempty != NULL);
-	Assert(routine->aminsert != NULL);
+	Assert(routine->aminsert != NULL || routine->aminsertextended != NULL);
 	Assert(routine->ambulkdelete != NULL);
 	Assert(routine->amvacuumcleanup != NULL);
 	Assert(routine->amcostestimate != NULL);
