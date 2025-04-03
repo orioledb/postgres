@@ -78,6 +78,8 @@
 #include "utils/builtins.h"
 #include "utils/snapmgr.h"
 
+static TransactionId hint_bit_horizon = InvalidTransactionId;
+
 
 /*
  * To be allowed to set hint bits, SetHintBits() needs to call
@@ -164,6 +166,11 @@ SetHintBitsExt(HeapTupleHeader tuple, Buffer buffer,
 			}
 		}
 	}
+
+	if (TransactionIdIsValid(hint_bit_horizon) &&
+		TransactionIdIsValid(xid) &&
+		TransactionIdFollows(xid, hint_bit_horizon))
+		return;
 
 	/*
 	 * If we're not operating in batch mode, use BufferSetHintBits16() to mark
@@ -1752,4 +1759,10 @@ HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 	}
 
 	return false;				/* keep compiler quiet */
+}
+
+void
+SetHintBitsHorizon(TransactionId new_horizon)
+{
+	hint_bit_horizon = new_horizon;
 }

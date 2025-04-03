@@ -509,6 +509,8 @@ extern int	HeapTupleSatisfiesMVCCBatch(Snapshot snapshot, Buffer buffer,
 										BatchMVCCState *batchmvcc,
 										OffsetNumber *vistuples_dense);
 
+extern void SetHintBitsHorizon(TransactionId new_horizon);
+
 /*
  * To avoid leaking too much knowledge about reorderbuffer implementation
  * details this is implemented in reorderbuffer.c not heapam_visibility.c
