@@ -478,6 +478,10 @@ extern bool heap_page_is_all_visible(Relation rel, Buffer buf,
 #endif
 
 /* in heap/heapam_visibility.c */
+typedef TransactionId (*VacuumHorizonHookType) (void);
+
+extern VacuumHorizonHookType VacuumHorizonHook;
+
 extern bool HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot,
 										 Buffer buffer);
 extern TM_Result HeapTupleSatisfiesUpdate(HeapTuple htup, CommandId curcid,
@@ -508,8 +512,6 @@ extern int	HeapTupleSatisfiesMVCCBatch(Snapshot snapshot, Buffer buffer,
 										int ntups,
 										BatchMVCCState *batchmvcc,
 										OffsetNumber *vistuples_dense);
-
-extern void SetHintBitsHorizon(TransactionId new_horizon);
 
 /*
  * To avoid leaking too much knowledge about reorderbuffer implementation

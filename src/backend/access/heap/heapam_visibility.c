@@ -78,7 +78,7 @@
 #include "utils/builtins.h"
 #include "utils/snapmgr.h"
 
-static TransactionId hint_bit_horizon = InvalidTransactionId;
+VacuumHorizonHookType VacuumHorizonHook = NULL;
 
 
 /*
@@ -167,10 +167,14 @@ SetHintBitsExt(HeapTupleHeader tuple, Buffer buffer,
 		}
 	}
 
-	if (TransactionIdIsValid(hint_bit_horizon) &&
-		TransactionIdIsValid(xid) &&
-		TransactionIdFollows(xid, hint_bit_horizon))
-		return;
+	if (TransactionIdIsValid(xid) && VacuumHorizonHook)
+	{
+		TransactionId horizon = VacuumHorizonHook();
+
+		if (TransactionIdIsValid(horizon) &&
+			TransactionIdFollows(xid, horizon))
+			return;
+	}
 
 	/*
 	 * If we're not operating in batch mode, use BufferSetHintBits16() to mark
@@ -195,6 +199,7 @@ SetHintBitsExt(HeapTupleHeader tuple, Buffer buffer,
 
 		*state = SHB_ENABLED;
 	}
+
 	tuple->t_infomask |= infomask;
 }
 
@@ -1759,10 +1764,4 @@ HeapTupleSatisfiesVisibility(HeapTuple htup, Snapshot snapshot, Buffer buffer)
 	}
 
 	return false;				/* keep compiler quiet */
-}
-
-void
-SetHintBitsHorizon(TransactionId new_horizon)
-{
-	hint_bit_horizon = new_horizon;
 }
