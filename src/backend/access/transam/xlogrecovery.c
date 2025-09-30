@@ -1794,10 +1794,12 @@ PerformWalRecovery(void)
 			 * Wake up processes waiting for standby replay, write, or flush
 			 * LSN to reach current replay position.  Replay implies that the
 			 * WAL was already written and flushed to disk, so write and flush
-			 * waiters can be woken at the replay position too.
+			 * waiters can be woken at the replay position too.  An extension
+			 * that holds the effective replay position back has to wake up
+			 * replay waiters itself once it advances.
 			 */
 			WaitLSNWakeup(WAIT_LSN_TYPE_STANDBY_REPLAY,
-						  XLogRecoveryCtl->lastReplayedEndRecPtr);
+						  GetEffectiveXlogReplayRecPtr());
 			WaitLSNWakeup(WAIT_LSN_TYPE_STANDBY_WRITE,
 						  XLogRecoveryCtl->lastReplayedEndRecPtr);
 			WaitLSNWakeup(WAIT_LSN_TYPE_STANDBY_FLUSH,
@@ -4602,6 +4604,28 @@ GetXLogReplayRecPtr(TimeLineID *replayTLI)
 
 	if (replayTLI)
 		*replayTLI = tli;
+	return recptr;
+}
+
+GetReplayXlogPtrHookType GetReplayXlogPtrHook = NULL;
+
+/*
+ * Get effective latest redo apply position.
+ *
+ * Can be tuned by extensions processing WAL records asyncronously.
+ */
+XLogRecPtr
+GetEffectiveXlogReplayRecPtr(void)
+{
+	XLogRecPtr	recptr = InvalidXLogRecPtr;
+
+	SpinLockAcquire(&XLogRecoveryCtl->info_lck);
+	if (GetReplayXlogPtrHook)
+		recptr = GetReplayXlogPtrHook();
+	if (recptr == InvalidXLogRecPtr)
+		recptr = XLogRecoveryCtl->lastReplayedEndRecPtr;
+	SpinLockRelease(&XLogRecoveryCtl->info_lck);
+
 	return recptr;
 }
 

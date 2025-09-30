@@ -60,6 +60,8 @@ typedef enum RecoveryPauseState
 	RECOVERY_PAUSED,			/* recovery is paused */
 } RecoveryPauseState;
 
+typedef XLogRecPtr (*GetReplayXlogPtrHookType) (void);
+
 /*
  * Shared-memory state for WAL recovery.
  */
@@ -159,6 +161,9 @@ extern PGDLLIMPORT bool reachedConsistency;
 /* Are we currently in standby mode? */
 extern PGDLLIMPORT bool StandbyMode;
 
+/* Hook for extensions to tune replay xlog pointer */
+extern PGDLLIMPORT GetReplayXlogPtrHookType GetReplayXlogPtrHook;
+
 extern void InitWalRecovery(ControlFileData *ControlFile,
 							bool *wasShutdown_ptr, bool *haveBackupLabel_ptr,
 							bool *haveTblspcMap_ptr);
@@ -217,6 +222,7 @@ extern void RemovePromoteSignalFiles(void);
 
 extern bool HotStandbyActive(void);
 extern XLogRecPtr GetXLogReplayRecPtr(TimeLineID *replayTLI);
+extern XLogRecPtr GetEffectiveXlogReplayRecPtr(void);
 extern RecoveryPauseState GetRecoveryPauseState(void);
 extern void SetRecoveryPause(bool recoveryPause);
 extern void GetXLogReceiptTime(TimestampTz *rtime, bool *fromStream);

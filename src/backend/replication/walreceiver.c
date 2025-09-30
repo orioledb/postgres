@@ -1241,7 +1241,7 @@ XLogWalRcvSendReply(bool force, bool requestReply, bool checkApply)
 	if (!force && now < wakeup[WALRCV_WAKEUP_REPLY])
 	{
 		if (checkApply)
-			latestApplyPtr = GetXLogReplayRecPtr(NULL);
+			latestApplyPtr = GetEffectiveXlogReplayRecPtr();
 
 		if (writePtr == LogstreamResult.Write
 			&& flushPtr == LogstreamResult.Flush
@@ -1256,7 +1256,7 @@ XLogWalRcvSendReply(bool force, bool requestReply, bool checkApply)
 	writePtr = LogstreamResult.Write;
 	flushPtr = LogstreamResult.Flush;
 	applyPtr = XLogRecPtrIsValid(latestApplyPtr) ?
-		latestApplyPtr : GetXLogReplayRecPtr(NULL);
+		latestApplyPtr : GetEffectiveXlogReplayRecPtr();
 
 	resetStringInfo(&reply_message);
 	pq_sendbyte(&reply_message, PqReplMsg_StandbyStatusUpdate);

@@ -109,12 +109,18 @@ GetCurrentLSNForWaitType(WaitLSNType lsnType)
 	/*
 	 * All of the cases below provide memory barrier semantics:
 	 * GetWalRcvWriteRecPtr() and GetFlushRecPtr() have explicit barriers,
-	 * while GetXLogReplayRecPtr() and GetWalRcvFlushRecPtr() use spinlocks.
+	 * while GetXLogReplayRecPtr(), GetEffectiveXlogReplayRecPtr() and
+	 * GetWalRcvFlushRecPtr() use spinlocks.
 	 */
 	switch (lsnType)
 	{
 		case WAIT_LSN_TYPE_STANDBY_REPLAY:
-			return GetXLogReplayRecPtr(NULL);
+
+			/*
+			 * An extension may apply records after they were replayed, and
+			 * the waiter expects to see their effects.
+			 */
+			return GetEffectiveXlogReplayRecPtr();
 
 		case WAIT_LSN_TYPE_STANDBY_WRITE:
 			{
