@@ -2076,6 +2076,7 @@ finish_heap_swap(Oid OIDOldHeap, Oid OIDNewHeap,
 
 	if (reindex)
 	{
+		Relation	oldHeap;
 		int			reindex_flags;
 		ReindexParams reindex_params = {0};
 
@@ -2113,7 +2114,15 @@ finish_heap_swap(Oid OIDOldHeap, Oid OIDNewHeap,
 		pgstat_progress_update_param(PROGRESS_REPACK_PHASE,
 									 PROGRESS_REPACK_PHASE_REBUILD_INDEX);
 
-		reindex_relation(NULL, OIDOldHeap, reindex_flags, &reindex_params);
+		/*
+		 * ShareLock is sufficient since we only need to prevent schema and
+		 * data changes in it.  The lock level used here should match
+		 * ReindexTable().
+		 */
+		oldHeap = table_open(OIDOldHeap, ShareLock);
+		table_relation_reindex(oldHeap, NULL, reindex_flags, &reindex_params);
+		/* Close rel, but continue to hold the lock. */
+		table_close(oldHeap, NoLock);
 	}
 
 	/* Report that we are now doing clean up */
