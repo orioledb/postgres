@@ -130,6 +130,7 @@ blhandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = blbuild,
+		.amreuse = NULL,
 		.ambuildempty = blbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = blinsert,

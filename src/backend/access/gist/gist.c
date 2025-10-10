@@ -87,6 +87,7 @@ gisthandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = gistbuild,
+		.amreuse = NULL,
 		.ambuildempty = gistbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = gistinsert,

@@ -282,6 +282,7 @@ brinhandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = brinbuild,
+		.amreuse = NULL,
 		.ambuildempty = brinbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = brininsert,

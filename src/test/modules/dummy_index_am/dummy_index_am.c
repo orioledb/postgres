@@ -320,6 +320,7 @@ dihandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = dibuild,
+		.amreuse = NULL,
 		.ambuildempty = dibuildempty,
 		.aminsert = NULL,
 		.aminsertextended = diinsert,

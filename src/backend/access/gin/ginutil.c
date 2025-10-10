@@ -67,6 +67,7 @@ ginhandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = ginbuild,
+		.amreuse = NULL,
 		.ambuildempty = ginbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = gininsert,

@@ -72,6 +72,7 @@ spghandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = spgbuild,
+		.amreuse = NULL,
 		.ambuildempty = spgbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = spginsert,

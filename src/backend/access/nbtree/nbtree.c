@@ -152,6 +152,7 @@ bthandler(PG_FUNCTION_ARGS)
 		.amkeytype = InvalidOid,
 
 		.ambuild = btbuild,
+		.amreuse = NULL,
 		.ambuildempty = btbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = btinsert,

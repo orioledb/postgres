@@ -98,6 +98,7 @@ hashhandler(PG_FUNCTION_ARGS)
 		.amkeytype = INT4OID,
 
 		.ambuild = hashbuild,
+		.amreuse = NULL,
 		.ambuildempty = hashbuildempty,
 		.aminsert = NULL,
 		.aminsertextended = hashinsert,
