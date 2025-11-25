@@ -128,7 +128,7 @@ typedef bool (*aminsert_function) (Relation indexRelation,
 								   Relation heapRelation,
 								   IndexUniqueCheck checkUnique,
 								   bool indexUnchanged,
-								   struct IndexInfo *indexInfo);
+								   IndexInfo *indexInfo);
 
 /* extended version of aminsert taking Datum tupleid */
 typedef bool (*aminsert_extended_function) (Relation indexRelation,
@@ -151,6 +151,7 @@ typedef bool (*amupdate_function) (Relation indexRelation,
 								   Datum oldTupleid,
 								   Relation heapRelation,
 								   IndexUniqueCheck checkUnique,
+								   bool indexUnchanged,
 								   IndexInfo *indexInfo);
 /* delete this tuple */
 typedef bool (*amdelete_function) (Relation indexRelation,
