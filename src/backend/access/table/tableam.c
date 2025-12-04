@@ -240,6 +240,7 @@ table_beginscan_parallel_tidrange(Relation relation,
  */
 bool
 table_index_fetch_tuple_check(Relation rel,
+							  Relation indexRel,
 							  ItemPointer tid,
 							  Snapshot snapshot,
 							  bool *all_dead)
@@ -250,7 +251,7 @@ table_index_fetch_tuple_check(Relation rel,
 	bool		found;
 
 	slot = table_slot_create(rel, NULL);
-	scan = table_index_fetch_begin(rel, SO_NONE);
+	scan = table_index_fetch_begin(rel, indexRel, SO_NONE);
 	found = table_index_fetch_tuple(scan, PointerGetDatum(tid), snapshot, slot, &call_again,
 									all_dead);
 	table_index_fetch_end(scan);

@@ -25,7 +25,7 @@
  */
 
 IndexFetchTableData *
-heapam_index_fetch_begin(Relation rel, uint32 flags)
+heapam_index_fetch_begin(Relation rel, Relation index, uint32 flags)
 {
 	IndexFetchHeapData *hscan = palloc0_object(IndexFetchHeapData);
 

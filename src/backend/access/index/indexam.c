@@ -363,7 +363,7 @@ index_beginscan(Relation heapRelation,
 	scan->instrument = instrument;
 
 	/* prepare to fetch index matches from table */
-	scan->xs_heapfetch = table_index_fetch_begin(heapRelation, flags);
+	scan->xs_heapfetch = table_index_fetch_begin(heapRelation, indexRelation, flags);
 
 	return scan;
 }
@@ -660,7 +660,7 @@ index_beginscan_parallel(Relation heaprel, Relation indexrel,
 	scan->instrument = instrument;
 
 	/* prepare to fetch index matches from table */
-	scan->xs_heapfetch = table_index_fetch_begin(heaprel, flags);
+	scan->xs_heapfetch = table_index_fetch_begin(heaprel, indexrel, flags);
 
 	return scan;
 }
