@@ -231,6 +231,7 @@ heap_hot_search_buffer(ItemPointer tid, Relation relation, Buffer buffer,
 bool
 heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
 						 Datum tupleid,
+						 bool is_rowid,
 						 Snapshot snapshot,
 						 TupleTableSlot *slot,
 						 bool *heap_continue, bool *all_dead)

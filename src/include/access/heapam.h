@@ -439,7 +439,7 @@ extern bool heap_hot_search_buffer(ItemPointer tid, Relation relation,
 								   Buffer buffer, Snapshot snapshot, HeapTuple heapTuple,
 								   bool *all_dead, bool first_call);
 extern bool heapam_index_fetch_tuple(struct IndexFetchTableData *scan,
-									 Datum tupleid, Snapshot snapshot,
+									 Datum tupleid, bool is_rowid, Snapshot snapshot,
 									 TupleTableSlot *slot, bool *heap_continue,
 									 bool *all_dead);
 
