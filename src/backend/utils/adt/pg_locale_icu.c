@@ -391,6 +391,48 @@ create_pg_locale_icu(Oid collid, MemoryContext context)
 #endif
 }
 
+void
+init_pg_locale_icu(pg_locale_t loc, const char *iculocstr,
+				   const char *icurules, bool deterministic,
+				   MemoryContext context)
+{
+#ifdef USE_ICU
+	UCollator  *collator;
+
+	if (loc->icu.locale)
+		pfree(unconstify(char *, loc->icu.locale));
+	if (loc->icu.ucol)
+		ucol_close(loc->icu.ucol);
+	if (loc->icu.ucasemap)
+		ucasemap_close(loc->icu.ucasemap);
+
+	collator = make_icu_collator(iculocstr, icurules);
+
+	loc->icu.locale = MemoryContextStrdup(context, iculocstr);
+	loc->icu.ucol = collator;
+	loc->icu.ucasemap = NULL;
+	loc->deterministic = deterministic;
+	loc->collate_is_c = false;
+	loc->ctype_is_c = false;
+	if (GetDatabaseEncoding() == PG_UTF8)
+	{
+		loc->icu.ucasemap = pg_ucasemap_open(iculocstr);
+		loc->collate = &collate_methods_icu_utf8;
+		loc->ctype = &ctype_methods_icu_utf8;
+	}
+	else
+	{
+		loc->collate = &collate_methods_icu;
+		loc->ctype = &ctype_methods_icu;
+	}
+#else
+	/* could get here if a collation was created by a build with ICU */
+	ereport(ERROR,
+			(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+			 errmsg("ICU is not supported in this build")));
+#endif
+}
+
 #ifdef USE_ICU
 
 /*
