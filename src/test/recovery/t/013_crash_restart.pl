@@ -23,9 +23,11 @@ my $node = PostgreSQL::Test::Cluster->new('primary');
 $node->init(allows_streaming => 1);
 
 # Enable pg_stat_statements to test restart of shared_preload_libraries.
+my $extra_libs =
+  $ENV{EXTRA_SHARED_PRELOAD_LIBS} ? ",$ENV{EXTRA_SHARED_PRELOAD_LIBS}" : "";
 $node->append_conf(
 	'postgresql.conf',
-	qq{shared_preload_libraries = 'pg_stat_statements'
+	qq{shared_preload_libraries = 'pg_stat_statements$extra_libs'
 pg_stat_statements.max = 50000
 compute_query_id = 'regress'
 });
