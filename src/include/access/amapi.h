@@ -259,6 +259,10 @@ typedef void (*aminitparallelscan_function) (void *target);
 /* (re)start parallel index scan */
 typedef void (*amparallelrescan_function) (IndexScanDesc scan);
 
+/* report number of index blocks */
+typedef BlockNumber (*amnblocks_function) (Relation indexRelation,
+										   ForkNumber forkNum);
+
 /*
  * API struct for an index AM.  Note we expect index AMs to allocate these
  * structs statically; the core code never copies nor frees them.
@@ -362,6 +366,8 @@ typedef struct IndexAmRoutine
 	/* interface functions to support planning */
 	amtranslate_strategy_function amtranslatestrategy;	/* can be NULL */
 	amtranslate_cmptype_function amtranslatecmptype;	/* can be NULL */
+	/* report number of index blocks, can be NULL */
+	amnblocks_function amnblocks;	/* can be NULL */
 } IndexAmRoutine;
 
 
