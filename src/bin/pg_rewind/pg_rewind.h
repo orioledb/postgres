@@ -60,8 +60,10 @@ extern TimeLineHistoryEntry *rewind_parseTimeLineHistory(char *buffer,
 /* in extension.c */
 extern void process_extensions(SimpleStringList *extensions,
 							   const char *datadir_target, char *datadir_source,
-							   char *connstr_source, XLogRecPtr startpoint,
-							   int tliIndex, XLogRecPtr endpoint,
+							   char *connstr_source, XLogRecPtr chkptrec,
+							   XLogRecPtr divergerec,
+							   int lastcommontliIndex,
+							   XLogRecPtr target_wal_endrec,
 							   const char *restoreCommand, const char *argv0,
 							   bool debug);
 
