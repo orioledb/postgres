@@ -67,20 +67,6 @@ typedef bool (*RecoveryStopsBeforeHookType) (XLogReaderState *record,
 											 TimestampTz *recordXtime);
 
 /*
- * Metadata describing the recovery stop boundary that PostgreSQL has just
- * reached. This is passed to extensions so they can synchronize or finalize
- * their own replay state before recovery_target_action is applied.
- */
-typedef struct RecoveryTargetReachedInfo
-{
-	bool		recoveryStopAfter;
-	XLogRecPtr	recordPtr;			/* ReadRecPtr of the record at the stop boundary */
-	XLogRecPtr	recordEndPtr;		/* EndRecPtr of the record at the stop boundary */
-} RecoveryTargetReachedInfo;
-
-typedef void (*RecoveryTargetReachedHookType) (const RecoveryTargetReachedInfo *info);
-
-/*
  * Shared-memory state for WAL recovery.
  */
 typedef struct XLogRecoveryCtlData
@@ -189,11 +175,12 @@ extern PGDLLIMPORT GetReplayXlogPtrHookType GetReplayXlogPtrHook;
 extern PGDLLIMPORT RecoveryStopsBeforeHookType RecoveryStopsBeforeHook;
 
 /*
- * Hook for extensions to synchronize or finalize custom replay state after
- * PostgreSQL has reached a recovery target, but before recovery_target_action
- * is applied.
+ * Hook called at a recovery-target pause point, before the pause loop,
+ * so extensions can synchronize custom replay state while workers are
+ * still attached to shared memory.
  */
-extern PGDLLIMPORT RecoveryTargetReachedHookType RecoveryTargetReachedHook;
+typedef void (*RecoveryPauseSyncHookType) (void);
+extern PGDLLIMPORT RecoveryPauseSyncHookType RecoveryPauseSyncHook;
 
 extern void InitWalRecovery(ControlFileData *ControlFile,
 							bool *wasShutdown_ptr, bool *haveBackupLabel_ptr,
