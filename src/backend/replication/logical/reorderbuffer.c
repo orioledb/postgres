@@ -799,7 +799,8 @@ ReorderBufferProcessPartialChange(ReorderBuffer *rb, ReorderBufferTXN *txn,
 	if (ReorderBufferCanStartStreaming(rb) &&
 		!(rbtxn_has_partial_change(toptxn)) &&
 		rbtxn_is_serialized(txn) &&
-		rbtxn_has_streamable_change(toptxn))
+		rbtxn_has_streamable_change(toptxn) &&
+		!rbtxn_is_synthetic(toptxn))
 		ReorderBufferStreamTXN(rb, toptxn);
 }
 
@@ -2354,7 +2355,15 @@ ReorderBufferProcessTXN(ReorderBuffer *rb, ReorderBufferTXN *txn,
 			if (streaming || rbtxn_is_prepared(change->txn))
 			{
 				curtxn = change->txn;
-				SetupCheckXidLive(curtxn->xid);
+
+				/*
+				 * A synthetic subtransaction has no status to check, so watch
+				 * the top-level transaction, which it aborts with.
+				 */
+				if (rbtxn_is_synthetic(curtxn))
+					SetupCheckXidLive(txn->xid);
+				else
+					SetupCheckXidLive(curtxn->xid);
 			}
 
 			switch (change->action)
@@ -3938,6 +3947,10 @@ ReorderBufferLargestStreamableTopTXN(ReorderBuffer *rb)
 		if (rbtxn_has_partial_change(txn) ||
 			!rbtxn_has_streamable_change(txn) ||
 			rbtxn_is_aborted(txn))
+			continue;
+
+		/* a synthetic top-level txn can only be spilled */
+		if (rbtxn_is_synthetic(txn))
 			continue;
 
 		/* Find the largest of the eviction candidates. */
