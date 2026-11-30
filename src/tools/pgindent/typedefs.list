@@ -2977,6 +2977,7 @@ TXNEntryFile
 TYPCATEGORY
 T_Action
 T_WorkerStatus
+TableAmInfo
 TableAmRoutine
 TableAttachInfo
 TableDataInfo
