@@ -2105,8 +2105,7 @@ GetMaxSnapshotSubxidCount(void)
  * the fields that need to change and returns true. Otherwise it returns
  * false.
  *
- * This very likely can be evolved to not need ProcArrayLock held (at very
- * least in the case we already hold a snapshot), but that's for another day.
+ * GetSnapshotDataReuseNoLock() does the same without ProcArrayLock.
  */
 static bool
 GetSnapshotDataReuse(Snapshot snapshot)
@@ -2154,6 +2153,64 @@ GetSnapshotDataReuse(Snapshot snapshot)
 	snapshot->copied = false;
 
 	return true;
+}
+
+/*
+ * GetSnapshotDataReuse() without ProcArrayLock.
+ *
+ * With many backends on more than one socket, the shared ProcArrayLock taken
+ * only to find the snapshot unchanged costs more than the rest of the work.
+ *
+ * Publish the snapshot's xmin first, then check xactCompletionCount.  Whoever
+ * computes a horizon from the procs' xmins holds ProcArrayLock, and no
+ * transaction with an xid finishes while it is held.  If such a computation
+ * missed our xmin, it read our PGPROC before our store, so before we found
+ * the count unchanged: no xid finished between building the snapshot and that
+ * computation, so it couldn't get past the snapshot's xmin.  A transaction
+ * finishing after our check bumps the count under ProcArrayLock, so the next
+ * horizon computation sees our xmin.
+ */
+static bool
+GetSnapshotDataReuseNoLock(Snapshot snapshot)
+{
+#ifdef PG_HAVE_8BYTE_SINGLE_COPY_ATOMICITY
+	bool		setXmin = false;
+
+	if (unlikely(snapshot->snapXactCompletionCount == 0))
+		return false;
+
+	if (!TransactionIdIsValid(MyProc->xmin))
+	{
+		MyProc->xmin = snapshot->xmin;
+		setXmin = true;
+	}
+
+	/* Pairs with the lock acquisition of a horizon computation */
+	pg_memory_barrier();
+
+	if (*((volatile uint64 *) &TransamVariables->xactCompletionCount) !=
+		snapshot->snapXactCompletionCount)
+	{
+		if (setXmin)
+			MyProc->xmin = InvalidTransactionId;
+		return false;
+	}
+
+	if (setXmin)
+		TransactionXmin = snapshot->xmin;
+	RecentXmin = snapshot->xmin;
+	Assert(TransactionIdPrecedesOrEquals(TransactionXmin, RecentXmin));
+
+	snapshot->curcid = GetCurrentCommandId(false);
+	snapshot->active_count = 0;
+	snapshot->regd_count = 0;
+	snapshot->copied = false;
+
+	return true;
+#else
+	/* xactCompletionCount could be read torn */
+	return false;
+#endif
 }
 
 /*
@@ -2239,6 +2296,13 @@ GetSnapshotData(Snapshot snapshot)
 			ereport(ERROR,
 					(errcode(ERRCODE_OUT_OF_MEMORY),
 					 errmsg("out of memory")));
+	}
+
+	if (GetSnapshotDataReuseNoLock(snapshot))
+	{
+		if (snapshot_hook)
+			snapshot_hook(snapshot);
+		return snapshot;
 	}
 
 	/*
