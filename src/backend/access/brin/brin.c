@@ -287,6 +287,7 @@ brinhandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = brininsert,
 		.aminsertcleanup = brininsertcleanup,
+		.aminsertmulti = NULL,
 		.ambulkdelete = brinbulkdelete,
 		.amvacuumcleanup = brinvacuumcleanup,
 		.amcanreturn = NULL,

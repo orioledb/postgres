@@ -77,6 +77,7 @@ spghandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = spginsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = spgbulkdelete,
 		.amvacuumcleanup = spgvacuumcleanup,
 		.amcanreturn = spgcanreturn,

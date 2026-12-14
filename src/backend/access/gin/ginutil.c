@@ -72,6 +72,7 @@ ginhandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = gininsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = ginbulkdelete,
 		.amvacuumcleanup = ginvacuumcleanup,
 		.amcanreturn = NULL,

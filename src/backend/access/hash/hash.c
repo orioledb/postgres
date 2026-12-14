@@ -103,6 +103,7 @@ hashhandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = hashinsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = hashbulkdelete,
 		.amvacuumcleanup = hashvacuumcleanup,
 		.amcanreturn = NULL,

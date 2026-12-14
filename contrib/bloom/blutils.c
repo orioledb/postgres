@@ -135,6 +135,7 @@ blhandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = blinsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = blbulkdelete,
 		.amvacuumcleanup = blvacuumcleanup,
 		.amcanreturn = NULL,

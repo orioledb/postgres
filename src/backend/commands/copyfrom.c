@@ -24,7 +24,9 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
+#include "access/genam.h"
 #include "access/heapam.h"
+#include "access/sysattr.h"
 #include "access/tableam.h"
 #include "access/tupconvert.h"
 #include "access/xact.h"
@@ -45,6 +47,7 @@
 #include "pgstat.h"
 #include "rewrite/rewriteHandler.h"
 #include "storage/fd.h"
+#include "storage/predicate.h"
 #include "tcop/tcopprot.h"
 #include "utils/lsyscache.h"
 #include "utils/memutils.h"
@@ -442,6 +445,121 @@ CopyMultiInsertInfoIsEmpty(CopyMultiInsertInfo *miinfo)
 }
 
 /*
+ * Try to insert index entries for all slots using the batched path.
+ * Returns a Bitmapset of index positions that were batch-inserted, or
+ * NULL if no index was eligible.  An index is eligible when it provides
+ * aminsertmulti and has no predicate, exclusion constraint, or deferred
+ * unique constraint.  Ineligible indexes are skipped so the caller can
+ * handle them via per-row ExecInsertIndexTuples.
+ *
+ * *allBatched is set to true when every active index was batch-inserted,
+ * allowing the caller to skip the per-row ExecInsertIndexTuples loop.
+ *
+ * estate is passed through to aminsertmulti so that expression
+ * indexes can evaluate their expressions via FormIndexDatum.
+ */
+static Bitmapset *
+CopyTryMultiInsertIndexes(ResultRelInfo *resultRelInfo,
+						  TupleTableSlot **slots, int nslots,
+						  EState *estate, CopyFromState cstate,
+						  uint64 *linenos, bool *allBatched)
+{
+	Relation	heapRelation = resultRelInfo->ri_RelationDesc;
+	int			numIndices = resultRelInfo->ri_NumIndices;
+	RelationPtr indexDescs = resultRelInfo->ri_IndexRelationDescs;
+	IndexInfo **indexInfoArray = resultRelInfo->ri_IndexRelationInfo;
+	Bitmapset  *eligible = NULL;
+	int			nactive = 0;
+	bool		useRowid;
+	Datum	   *tupleidsDatum;
+
+	*allBatched = false;
+
+	if (numIndices <= 0)
+		return NULL;
+
+	for (int idx = 0; idx < numIndices; idx++)
+	{
+		Relation	indexRel = indexDescs[idx];
+		IndexInfo  *indexInfo = indexInfoArray[idx];
+
+		if (indexRel == NULL || !indexInfo->ii_ReadyForInserts)
+			continue;
+		nactive++;
+		if (!indexRel->rd_indam->aminsertmulti ||
+			indexInfo->ii_Predicate != NIL ||
+			indexInfo->ii_ExclusionOps != NULL ||
+			(indexRel->rd_index->indisunique &&
+			 !indexRel->rd_index->indimmediate))
+			continue;
+		eligible = bms_add_member(eligible, idx);
+	}
+
+	if (bms_is_empty(eligible))
+		return NULL;
+
+	useRowid = (table_get_row_ref_type(heapRelation) == ROW_REF_ROWID);
+	tupleidsDatum = (Datum *) palloc(sizeof(Datum) * nslots);
+	for (int i = 0; i < nslots; i++)
+	{
+		if (useRowid)
+		{
+			bool		isnull;
+
+			tupleidsDatum[i] = slot_getsysattr(slots[i],
+											   RowIdAttributeNumber,
+											   &isnull);
+			Assert(!isnull);
+		}
+		else
+		{
+			Assert(ItemPointerIsValid(&slots[i]->tts_tid));
+			tupleidsDatum[i] = ItemPointerGetDatum(&slots[i]->tts_tid);
+		}
+	}
+
+	for (int idx = 0; idx < numIndices; idx++)
+	{
+		Relation	indexRel = indexDescs[idx];
+		IndexInfo  *indexInfo = indexInfoArray[idx];
+		IndexUniqueCheck checkUnique;
+
+		if (!bms_is_member(idx, eligible))
+			continue;
+
+		if (!indexRel->rd_index->indisunique)
+			checkUnique = UNIQUE_CHECK_NO;
+		else
+			checkUnique = UNIQUE_CHECK_YES;
+
+		if (!(indexRel->rd_indam->ampredlocks))
+			CheckForSerializableConflictIn(indexRel,
+										   (ItemPointer) NULL,
+										   InvalidBlockNumber);
+
+		/*
+		 * Set cur_lineno so that any error raised by the AM points at the
+		 * first row of this batch rather than a stale value.  The AM itself
+		 * may update it more precisely per-row; at minimum the CONTEXT will
+		 * reference the right COPY command.
+		 */
+		cstate->cur_lineno = linenos[0];
+
+		indexRel->rd_indam->aminsertmulti(indexRel,
+										  slots, nslots,
+										  tupleidsDatum,
+										  heapRelation,
+										  checkUnique,
+										  indexInfo,
+										  estate);
+	}
+	pfree(tupleidsDatum);
+
+	*allBatched = (bms_num_members(eligible) == nactive);
+	return eligible;
+}
+
+/*
  * Write the tuples stored in 'buffer' out to the table.
  */
 static inline void
@@ -542,6 +660,8 @@ CopyMultiInsertBufferFlush(CopyMultiInsertInfo *miinfo,
 		bool		line_buf_valid = cstate->line_buf_valid;
 		uint64		save_cur_lineno = cstate->cur_lineno;
 		MemoryContext oldcontext;
+		Bitmapset  *batchedIndexes;
+		bool		allBatched;
 
 		Assert(buffer->bistate != NULL);
 
@@ -564,43 +684,82 @@ CopyMultiInsertBufferFlush(CopyMultiInsertInfo *miinfo,
 						   buffer->bistate);
 		MemoryContextSwitchTo(oldcontext);
 
-		for (i = 0; i < nused; i++)
+		/*
+		 * Batch-insert eligible indexes; remaining ones are handled per-row
+		 * below via ExecInsertIndexTuples.
+		 */
+		batchedIndexes = CopyTryMultiInsertIndexes(resultRelInfo,
+												   slots, nused, estate,
+												   cstate, buffer->linenos,
+												   &allBatched);
+
+		/*
+		 * When some but not all indexes were batch-inserted, hide the handled
+		 * ones from ExecInsertIndexTuples by temporarily NULLing their
+		 * entries in ri_IndexRelationDescs (it skips NULL entries).
+		 */
 		{
-			/*
-			 * If there are any indexes, update them for all the inserted
-			 * tuples, and run AFTER ROW INSERT triggers.
-			 */
-			if (resultRelInfo->ri_NumIndices > 0)
-			{
-				List	   *recheckIndexes;
+			RelationPtr savedDescs = resultRelInfo->ri_IndexRelationDescs;
 
-				cstate->cur_lineno = buffer->linenos[i];
-				recheckIndexes =
-					ExecInsertIndexTuples(resultRelInfo,
-										  estate, 0, buffer->slots[i],
-										  NIL, NULL);
-				ExecARInsertTriggers(estate, resultRelInfo,
-									 slots[i], recheckIndexes,
-									 cstate->transition_capture);
-				list_free(recheckIndexes);
+			if (batchedIndexes && !allBatched)
+			{
+				int			numIndices = resultRelInfo->ri_NumIndices;
+				RelationPtr maskedDescs;
+				int			idx;
+
+				maskedDescs = palloc(sizeof(Relation) * numIndices);
+				memcpy(maskedDescs, savedDescs, sizeof(Relation) * numIndices);
+				idx = -1;
+				while ((idx = bms_next_member(batchedIndexes, idx)) >= 0)
+					maskedDescs[idx] = NULL;
+				resultRelInfo->ri_IndexRelationDescs = maskedDescs;
 			}
 
-			/*
-			 * There's no indexes, but see if we need to run AFTER ROW INSERT
-			 * triggers anyway.
-			 */
-			else if (resultRelInfo->ri_TrigDesc != NULL &&
-					 (resultRelInfo->ri_TrigDesc->trig_insert_after_row ||
-					  resultRelInfo->ri_TrigDesc->trig_insert_new_table))
+			for (i = 0; i < nused; i++)
 			{
-				cstate->cur_lineno = buffer->linenos[i];
-				ExecARInsertTriggers(estate, resultRelInfo,
-									 slots[i], NIL,
-									 cstate->transition_capture);
+				/*
+				 * If there are any indexes not yet handled in batch, update
+				 * them and run AFTER ROW INSERT triggers.
+				 */
+				if (resultRelInfo->ri_NumIndices > 0 && !allBatched)
+				{
+					List	   *recheckIndexes;
+
+					cstate->cur_lineno = buffer->linenos[i];
+					recheckIndexes =
+						ExecInsertIndexTuples(resultRelInfo,
+											  estate, 0, buffer->slots[i],
+											  NIL, NULL);
+					ExecARInsertTriggers(estate, resultRelInfo,
+										 slots[i], recheckIndexes,
+										 cstate->transition_capture);
+					list_free(recheckIndexes);
+				}
+
+				/*
+				 * No per-row index work needed; run AFTER ROW INSERT triggers
+				 * if present.
+				 */
+				else if (resultRelInfo->ri_TrigDesc != NULL &&
+						 (resultRelInfo->ri_TrigDesc->trig_insert_after_row ||
+						  resultRelInfo->ri_TrigDesc->trig_insert_new_table))
+				{
+					cstate->cur_lineno = buffer->linenos[i];
+					ExecARInsertTriggers(estate, resultRelInfo,
+										 slots[i], NIL,
+										 cstate->transition_capture);
+				}
+
+				ExecClearTuple(slots[i]);
 			}
 
-			ExecClearTuple(slots[i]);
+			if (batchedIndexes && !allBatched)
+			{
+				pfree(resultRelInfo->ri_IndexRelationDescs);
+				resultRelInfo->ri_IndexRelationDescs = savedDescs;
+			}
 		}
+		bms_free(batchedIndexes);
 
 		/* Update the row counter and progress of the COPY command */
 		*processed += nused;

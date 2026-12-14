@@ -157,6 +157,7 @@ bthandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = btinsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = btbulkdelete,
 		.amvacuumcleanup = btvacuumcleanup,
 		.amcanreturn = btcanreturn,

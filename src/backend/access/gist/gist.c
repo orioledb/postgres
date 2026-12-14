@@ -92,6 +92,7 @@ gisthandler(PG_FUNCTION_ARGS)
 		.aminsert = NULL,
 		.aminsertextended = gistinsert,
 		.aminsertcleanup = NULL,
+		.aminsertmulti = NULL,
 		.ambulkdelete = gistbulkdelete,
 		.amvacuumcleanup = gistvacuumcleanup,
 		.amcanreturn = gistcanreturn,
