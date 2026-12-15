@@ -448,9 +448,9 @@ CopyMultiInsertInfoIsEmpty(CopyMultiInsertInfo *miinfo)
  * Try to insert index entries for all slots using the batched path.
  * Returns a Bitmapset of index positions that were batch-inserted, or
  * NULL if no index was eligible.  An index is eligible when it provides
- * aminsertmulti and has no predicate, exclusion constraint, or deferred
- * unique constraint.  Ineligible indexes are skipped so the caller can
- * handle them via per-row ExecInsertIndexTuples.
+ * aminsertmulti and has no predicate, exclusion constraint, or unique
+ * constraint.  Ineligible indexes are skipped so the caller can handle
+ * them via per-row ExecInsertIndexTuples.
  *
  * *allBatched is set to true when every active index was batch-inserted,
  * allowing the caller to skip the per-row ExecInsertIndexTuples loop.
@@ -489,8 +489,7 @@ CopyTryMultiInsertIndexes(ResultRelInfo *resultRelInfo,
 		if (!indexRel->rd_indam->aminsertmulti ||
 			indexInfo->ii_Predicate != NIL ||
 			indexInfo->ii_ExclusionOps != NULL ||
-			(indexRel->rd_index->indisunique &&
-			 !indexRel->rd_index->indimmediate))
+			indexRel->rd_index->indisunique)
 			continue;
 		eligible = bms_add_member(eligible, idx);
 	}
@@ -522,15 +521,9 @@ CopyTryMultiInsertIndexes(ResultRelInfo *resultRelInfo,
 	{
 		Relation	indexRel = indexDescs[idx];
 		IndexInfo  *indexInfo = indexInfoArray[idx];
-		IndexUniqueCheck checkUnique;
 
 		if (!bms_is_member(idx, eligible))
 			continue;
-
-		if (!indexRel->rd_index->indisunique)
-			checkUnique = UNIQUE_CHECK_NO;
-		else
-			checkUnique = UNIQUE_CHECK_YES;
 
 		if (!(indexRel->rd_indam->ampredlocks))
 			CheckForSerializableConflictIn(indexRel,
@@ -549,7 +542,7 @@ CopyTryMultiInsertIndexes(ResultRelInfo *resultRelInfo,
 										  slots, nslots,
 										  tupleidsDatum,
 										  heapRelation,
-										  checkUnique,
+										  UNIQUE_CHECK_NO,
 										  indexInfo,
 										  estate);
 	}
