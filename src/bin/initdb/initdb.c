@@ -93,6 +93,28 @@ typedef struct _stringlist
 	struct _stringlist *next;
 } _stringlist;
 
+/*
+ * Table access methods that initdb can set up as the cluster default.
+ *
+ * OrioleDB fork, test-only: the choice is made with the environment variable
+ * PG_TEST_INITDB_TABLE_AM, to make it easy to run test suites (e.g. those of
+ * third-party extensions) against a non-heap table access method.  An access
+ * method provided by an extension gets the extension created in template1
+ * (and therefore also in template0 and postgres), its library added to
+ * shared_preload_libraries, and default_table_access_method set to it.
+ */
+typedef struct TableAmInfo
+{
+	const char *amname;			/* access method name */
+	const char *extname;		/* extension providing it, or NULL if built in */
+	const char *preload_library;	/* library to preload, or NULL */
+} TableAmInfo;
+
+static const TableAmInfo table_ams[] = {
+	{"heap", NULL, NULL},
+	{"orioledb", "orioledb", "orioledb"},
+};
+
 static const char *const auth_methods_host[] = {
 	"trust", "reject", "scram-sha-256", "md5", "password", "ident", "radius",
 #ifdef ENABLE_GSS
@@ -169,6 +191,7 @@ static char *xlog_dir = NULL;
 static int	wal_segment_size_mb = (DEFAULT_XLOG_SEG_SIZE) / (1024 * 1024);
 static DataDirSyncMethod sync_method = DATA_DIR_SYNC_METHOD_FSYNC;
 static bool sync_data_files = true;
+static const TableAmInfo *table_am = &table_ams[0];
 
 
 /* internal vars */
@@ -289,6 +312,7 @@ static void setup_privileges(FILE *cmdfd);
 static void set_info_version(void);
 static void setup_schema(FILE *cmdfd);
 static void load_plpgsql(FILE *cmdfd);
+static void setup_table_am(FILE *cmdfd);
 static void vacuum_db(FILE *cmdfd);
 static void make_template0(FILE *cmdfd);
 static void make_postgres(FILE *cmdfd);
@@ -1425,6 +1449,20 @@ setup_config(void)
 	}
 
 	/*
+	 * Set up a non-default table access method, if one was requested.  This
+	 * comes before the -c switches, so that those can override it; see
+	 * select_table_am() for how shared_preload_libraries is merged.
+	 */
+	if (table_am->extname != NULL)
+	{
+		if (table_am->preload_library != NULL)
+			conflines = replace_guc_value(conflines, "shared_preload_libraries",
+										  table_am->preload_library, false);
+		conflines = replace_guc_value(conflines, "default_table_access_method",
+									  table_am->amname, false);
+	}
+
+	/*
 	 * Now replace anything that's overridden via -c switches.
 	 */
 	for (gnames = extra_guc_names, gvalues = extra_guc_values;
@@ -1992,6 +2030,25 @@ static void
 load_plpgsql(FILE *cmdfd)
 {
 	PG_CMD_PUTS("CREATE EXTENSION plpgsql;\n\n");
+}
+
+/*
+ * create the extension providing the default table access method, if any
+ *
+ * This runs in template1 before it is frozen and copied, so that template0
+ * and postgres get the extension too.  The library is not preloaded here
+ * (see select_table_am()), so only the extension's SQL objects are created.
+ *
+ * The schema is given explicitly: search_path is still set to
+ * information_schema here, left over from setup_schema().
+ */
+static void
+setup_table_am(FILE *cmdfd)
+{
+	if (table_am->extname == NULL)
+		return;
+
+	PG_CMD_PRINTF("CREATE EXTENSION %s SCHEMA public;\n\n", table_am->extname);
 }
 
 /*
@@ -3040,6 +3097,111 @@ warn_on_mount_point(int error)
 }
 
 
+/*
+ * Does the comma-separated library list contain the given library?
+ */
+static bool
+library_list_contains(const char *list, const char *library)
+{
+	char	   *copy = pg_strdup(list);
+	char	   *tok;
+	bool		found = false;
+
+	for (tok = strtok(copy, ","); tok != NULL; tok = strtok(NULL, ","))
+	{
+		char	   *end;
+
+		while (isspace((unsigned char) *tok) || *tok == '"')
+			tok++;
+		end = tok + strlen(tok);
+		while (end > tok &&
+			   (isspace((unsigned char) end[-1]) || end[-1] == '"'))
+			*--end = '\0';
+
+		if (strcmp(tok, library) == 0)
+		{
+			found = true;
+			break;
+		}
+	}
+
+	free(copy);
+	return found;
+}
+
+/*
+ * Select the default table access method from PG_TEST_INITDB_TABLE_AM.
+ *
+ * OrioleDB fork, test-only.  If the variable is unset or empty, the cluster
+ * is set up exactly as without it.
+ *
+ * For an access method needing a preloaded library, the library is prepended
+ * to any shared_preload_libraries value given with -c, rather than being
+ * overridden by it.  The library is not loaded by the standalone backends
+ * that initdb runs, though: they get shared_preload_libraries reset to what
+ * the user asked for, and default_table_access_method set to heap, so that
+ * the catalogs are built just as in a regular cluster.
+ */
+static void
+select_table_am(void)
+{
+	const char *amname = getenv("PG_TEST_INITDB_TABLE_AM");
+	const char *user_preload = "";
+	_stringlist *gnames,
+			   *gvalues;
+	PQExpBufferData buf;
+	int			i;
+
+	if (amname == NULL || amname[0] == '\0')
+		return;
+
+	for (i = 0; i < lengthof(table_ams); i++)
+	{
+		if (strcmp(amname, table_ams[i].amname) == 0)
+			break;
+	}
+	if (i >= lengthof(table_ams))
+	{
+		pg_log_error("unrecognized table access method \"%s\" in environment variable %s",
+					 amname, "PG_TEST_INITDB_TABLE_AM");
+		pg_log_error_detail("Valid values are \"heap\" and \"orioledb\".");
+		exit(1);
+	}
+	table_am = &table_ams[i];
+
+	if (table_am->extname == NULL)
+		return;
+
+	for (gnames = extra_guc_names, gvalues = extra_guc_values;
+		 gnames != NULL;		/* assume lists have the same length */
+		 gnames = gnames->next, gvalues = gvalues->next)
+	{
+		if (table_am->preload_library == NULL ||
+			pg_strcasecmp(gnames->str, "shared_preload_libraries") != 0)
+			continue;
+
+		user_preload = gvalues->str;
+		if (library_list_contains(gvalues->str, table_am->preload_library))
+			continue;
+		if (gvalues->str[0] == '\0')
+			gvalues->str = pg_strdup(table_am->preload_library);
+		else
+			gvalues->str = psprintf("%s,%s", table_am->preload_library,
+									gvalues->str);
+	}
+
+	initPQExpBuffer(&buf);
+	appendPQExpBuffer(&buf, "%s -c default_table_access_method=heap",
+					  extra_options);
+	if (table_am->preload_library != NULL)
+	{
+		appendPQExpBufferStr(&buf, " -c shared_preload_libraries=");
+		appendShellString(&buf, user_preload);
+	}
+	extra_options = buf.data;
+}
+
+
 void
 initialize_data_directory(void)
 {
@@ -3140,6 +3302,8 @@ initialize_data_directory(void)
 	setup_schema(cmdfd);
 
 	load_plpgsql(cmdfd);
+
+	setup_table_am(cmdfd);
 
 	vacuum_db(cmdfd);
 
@@ -3465,6 +3629,8 @@ main(int argc, char *argv[])
 	if (!IsValidWalSegSize(wal_segment_size_mb * 1024 * 1024))
 		pg_fatal("argument of %s must be a power of two between 1 and 1024", "--wal-segsize");
 
+	select_table_am();
+
 	get_restricted_token();
 
 	setup_pgdata();
@@ -3497,6 +3663,10 @@ main(int argc, char *argv[])
 		printf(_("Data page checksums are enabled.\n"));
 	else
 		printf(_("Data page checksums are disabled.\n"));
+
+	if (table_am->extname != NULL)
+		printf(_("The default table access method is \"%s\" (set by %s, for testing only).\n"),
+			   table_am->amname, "PG_TEST_INITDB_TABLE_AM");
 
 	if (pwprompt || pwfilename)
 		get_su_pwd();
