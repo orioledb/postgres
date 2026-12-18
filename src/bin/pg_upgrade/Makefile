@@ -16,6 +16,7 @@ OBJS = \
 	controldata.o \
 	dump.o \
 	exec.o \
+	extension.o \
 	file.o \
 	function.o \
 	info.o \
@@ -38,16 +39,20 @@ export REGRESS_SHLIB
 all: pg_upgrade
 
 pg_upgrade: $(OBJS) | submake-libpq submake-libpgport submake-libpgfeutils
-	$(CC) $(CFLAGS) $^ $(LDFLAGS) $(LDFLAGS_EX) $(LIBS) -o $@$(X)
+	$(CC) $(CFLAGS) $^ $(LDFLAGS) $(LDFLAGS_EX) $(LDFLAGS_EX_BE) $(LIBS) -o $@$(X)
 
 install: all installdirs
 	$(INSTALL_PROGRAM) pg_upgrade$(X) '$(DESTDIR)$(bindir)/pg_upgrade$(X)'
+	$(INSTALL_DATA) $(srcdir)/pg_upgrade.h '$(DESTDIR)$(includedir)'
+	$(INSTALL_DATA) $(srcdir)/pg_upgrade_ext.h '$(DESTDIR)$(includedir)'
 
 installdirs:
-	$(MKDIR_P) '$(DESTDIR)$(bindir)'
+	$(MKDIR_P) '$(DESTDIR)$(bindir)' '$(DESTDIR)$(includedir)'
 
 uninstall:
 	rm -f '$(DESTDIR)$(bindir)/pg_upgrade$(X)'
+	rm -f '$(DESTDIR)$(includedir)/pg_upgrade.h'
+	rm -f '$(DESTDIR)$(includedir)/pg_upgrade_ext.h'
 
 clean distclean:
 	rm -f pg_upgrade$(X) $(OBJS)
