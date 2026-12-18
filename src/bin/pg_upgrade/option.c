@@ -51,6 +51,7 @@ parseCommandLine(int argc, char *argv[])
 
 		{"username", required_argument, NULL, 'U'},
 		{"check", no_argument, NULL, 'c'},
+		{"extension", required_argument, NULL, 'e'},
 		{"link", no_argument, NULL, 'k'},
 		{"retain", no_argument, NULL, 'r'},
 		{"jobs", required_argument, NULL, 'j'},
@@ -104,7 +105,7 @@ parseCommandLine(int argc, char *argv[])
 	if (os_user_effective_id == 0)
 		pg_fatal("%s: cannot be run as root", os_info.progname);
 
-	while ((option = getopt_long(argc, argv, "b:B:cd:D:j:kNo:O:p:P:rs:U:v",
+	while ((option = getopt_long(argc, argv, "b:B:cd:D:e:j:kNo:O:p:P:rs:U:v",
 								 long_options, &optindex)) != -1)
 	{
 		switch (option)
@@ -131,6 +132,10 @@ parseCommandLine(int argc, char *argv[])
 
 			case 'j':
 				user_opts.jobs = atoi(optarg);
+				break;
+
+			case 'e':
+				add_extension_module(optarg);
 				break;
 
 			case 'k':
@@ -291,6 +296,7 @@ usage(void)
 	printf(_("  -c, --check                   check clusters only, don't change any data\n"));
 	printf(_("  -d, --old-datadir=DATADIR     old cluster data directory\n"));
 	printf(_("  -D, --new-datadir=DATADIR     new cluster data directory\n"));
+	printf(_("  -e, --extension=NAME          library upgrading an extension's own files\n"));
 	printf(_("  -j, --jobs=NUM                number of simultaneous processes or threads to use\n"));
 	printf(_("  -k, --link                    link instead of copying files to new cluster\n"));
 	printf(_("  -N, --no-sync                 do not wait for changes to be written safely to disk\n"));
