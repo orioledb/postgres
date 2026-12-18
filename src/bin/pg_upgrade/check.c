@@ -766,6 +766,10 @@ check_new_cluster(void)
 	check_new_cluster_logical_replication_slots();
 
 	check_new_cluster_subscription_configuration();
+
+	check_extension_modules();
+
+	check_for_unknown_old_cluster_dirs();
 }
 
 
@@ -804,6 +808,8 @@ issue_warnings_and_set_wal_level(void)
 		old_9_6_invalidate_hash_indexes(&new_cluster, false);
 
 	report_extension_updates(&new_cluster);
+
+	finish_extension_modules();
 
 	stop_postmaster(false);
 }
