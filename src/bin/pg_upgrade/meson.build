@@ -5,6 +5,7 @@ pg_upgrade_sources = files(
   'controldata.c',
   'dump.c',
   'exec.c',
+  'extension.c',
   'file.c',
   'function.c',
   'info.c',
@@ -28,9 +29,12 @@ pg_upgrade = executable('pg_upgrade',
   pg_upgrade_sources,
   c_pch: pch_postgres_fe_h,
   dependencies: [frontend_code, libpq],
+  export_dynamic: true,
   kwargs: default_bin_args,
 )
 bin_targets += pg_upgrade
+
+install_headers('pg_upgrade.h', 'pg_upgrade_ext.h')
 
 
 tests += {
@@ -44,6 +48,7 @@ tests += {
       't/002_pg_upgrade.pl',
       't/003_logical_slots.pl',
       't/004_subscription.pl',
+      't/005_unknown_dirs.pl',
     ],
     'test_kwargs': {'priority': 40}, # pg_upgrade tests are slow
   },
