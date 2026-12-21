@@ -752,6 +752,15 @@ ProcArrayEndTransactionInternal(PGPROC *proc, TransactionId latestXid)
 	proc->delayChkptFlags = 0;
 
 	proc->recoveryConflictPending = false;
+
+	/*
+	 * Bump xactCompletionCount before the CSN becomes visible.
+	 * GetSnapshotDataReuseNoLock() reads the CSN and then the count without
+	 * ProcArrayLock: whoever sees our CSN must also see the count moved, or
+	 * it would pair our CSN with a snapshot that still has our xid running.
+	 * The atomic increment below is a full barrier.
+	 */
+	TransamVariables->xactCompletionCount++;
 	proc->lastCommittedCSN = pg_atomic_fetch_add_u64(&TransamVariables->nextCommitSeqNo, 1);
 
 	/* must be cleared with xid/xmin: */
@@ -775,9 +784,6 @@ ProcArrayEndTransactionInternal(PGPROC *proc, TransactionId latestXid)
 
 	/* Also advance global latestCompletedXid while holding the lock */
 	MaintainLatestCompletedXid(latestXid);
-
-	/* Same with xactCompletionCount  */
-	TransamVariables->xactCompletionCount++;
 }
 
 /*
@@ -2169,14 +2175,32 @@ GetSnapshotDataReuse(Snapshot snapshot)
  * computation, so it couldn't get past the snapshot's xmin.  A transaction
  * finishing after our check bumps the count under ProcArrayLock, so the next
  * horizon computation sees our xmin.
+ *
+ * The count is checked once before publishing too, so that a snapshot already
+ * known to be stale never shows its xmin: on a standby, the startup process
+ * could take it for a conflicting snapshot.
+ *
+ * The snapshot hook runs before the final check.  It may read the CSN, which
+ * a committing transaction advances after bumping the count, so a hook that
+ * saw a newer CSN makes us see the count moved.  If the check fails, the hook
+ * runs again on the locked path.
  */
 static bool
 GetSnapshotDataReuseNoLock(Snapshot snapshot)
 {
 #ifdef PG_HAVE_8BYTE_SINGLE_COPY_ATOMICITY
+	volatile uint64 *xactCompletionCount = &TransamVariables->xactCompletionCount;
 	bool		setXmin = false;
 
 	if (unlikely(snapshot->snapXactCompletionCount == 0))
+		return false;
+
+	/*
+	 * Only a hint, to avoid publishing an xmin already known to be stale. The
+	 * check after the barrier is what makes the reuse safe, so this read
+	 * needs no ordering against the store below.
+	 */
+	if (*xactCompletionCount != snapshot->snapXactCompletionCount)
 		return false;
 
 	if (!TransactionIdIsValid(MyProc->xmin))
@@ -2185,11 +2209,16 @@ GetSnapshotDataReuseNoLock(Snapshot snapshot)
 		setXmin = true;
 	}
 
-	/* Pairs with the lock acquisition of a horizon computation */
+	if (snapshot_hook)
+		snapshot_hook(snapshot);
+
+	/*
+	 * Pairs with the lock acquisition of a horizon computation, and with the
+	 * count bump preceding the CSN advance at commit.
+	 */
 	pg_memory_barrier();
 
-	if (*((volatile uint64 *) &TransamVariables->xactCompletionCount) !=
-		snapshot->snapXactCompletionCount)
+	if (*xactCompletionCount != snapshot->snapXactCompletionCount)
 	{
 		if (setXmin)
 			MyProc->xmin = InvalidTransactionId;
@@ -2299,11 +2328,7 @@ GetSnapshotData(Snapshot snapshot)
 	}
 
 	if (GetSnapshotDataReuseNoLock(snapshot))
-	{
-		if (snapshot_hook)
-			snapshot_hook(snapshot);
 		return snapshot;
-	}
 
 	/*
 	 * It is sufficient to get shared lock on ProcArrayLock, even if we are
