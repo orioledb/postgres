@@ -410,6 +410,15 @@ void		verify_directories(void);
 bool		pid_lock_file_exists(const char *datadir);
 
 
+/* extension.c */
+
+void		add_extension_module(const char *name);
+void		check_extension_modules(void);
+void		transfer_extension_modules(void);
+void		finish_extension_modules(void);
+void		claim_old_cluster_path(const char *path);
+void		check_for_unknown_old_cluster_dirs(void);
+
 /* file.c */
 
 void		cloneFile(const char *src, const char *dst,
